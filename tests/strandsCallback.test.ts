@@ -374,7 +374,7 @@ describe("graph", () => {
       results.push(await evaluateConfidence());
     }).invoke("go");
 
-    expect(results[0].score).toBe(8);
+    expect(results[0].status).toBe("clear");
     expect(calls).toHaveLength(1);
     const body = calls[0]!.body;
     expect(body).toMatchObject({ agent_name: "net-name", trace_id: trellarAgent.traceId, observability_call: false });
@@ -627,7 +627,7 @@ describe("single call", () => {
     mockFetch();
     const trellarAgent = trellarStrandsSingleCall("t", ObservabilityMode.ALWAYS);
     await makeAgent(trellarAgent, [text("hi")]).invoke("go");
-    expect(trellarAgent.trellarEvaluateResult?.score).toBe(8);
+    expect(trellarAgent.trellarEvaluateResult?.status).toBe("clear");
     expect(trellarAgent.trellarEvaluateError).toBeNull();
     expect(isTrellarAgentActive(trellarAgent)).toBe(false);
   });
@@ -659,7 +659,7 @@ describe("single call", () => {
     const trellarAgent = trellarStrandsSingleCall("t");
     await makeAgent(trellarAgent, [text("hi")]).invoke("go");
     expect(calls).toHaveLength(1);
-    expect(trellarAgent.trellarEvaluateResult?.score).toBe(8);
+    expect(trellarAgent.trellarEvaluateResult?.status).toBe("clear");
   });
 
   it("NONE mode does not evaluate", async () => {

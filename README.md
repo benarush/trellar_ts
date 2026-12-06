@@ -7,7 +7,7 @@
 
 The TypeScript / Node.js SDK for **Trellar**, the trust layer for autonomous multi-agent systems. Trellar is an AI governance platform that sits above your existing agent frameworks (LangChain, LangGraph, Strands Agents and more) and gives your team visibility and control over what your agents do in production, so you can extend their autonomy with confidence.
 
-Connecting takes one callback on your agent run. Trellar monitors the run outside the execution path, so it adds no latency to your agents, and it evaluates the run against what each agent is meant to do. Trellar can evaluate each run automatically when it finishes. For finer control, call `evaluateConfidence()` wherever you want a score, either to gate the next step or just to record it. Context, trace ID, and agent name are picked up automatically — no manual wiring.
+Connecting takes one callback on your agent run. Trellar monitors the run outside the execution path, so it adds no latency to your agents, and it evaluates the run against what each agent is meant to do. Trellar can evaluate each run automatically when it finishes. For finer control, call `evaluateConfidence()` wherever you want a verdict, either to gate the next step or just to record it. Context, trace ID, and agent name are picked up automatically — no manual wiring.
 
 This package has the same features as the Python [`trellar`](../README.md) package.
 
@@ -92,9 +92,9 @@ await graph.invoke(
 
 The run is sent to Trellar when `invoke()` returns, and the result appears in your dashboard at [trellar.io](https://trellar.io).
 
-> **Evaluation needs some context.** Trellar scores the run from the events it captured, so the run should include at least one agent call or tool call. A run with nothing in it gives the evaluation too little to work with.
+> **Evaluation needs some context.** Trellar evaluates the run from the events it captured, so the run should include at least one agent call or tool call. A run with nothing in it gives the evaluation too little to work with.
 
-Want to read the score in your code, or stop the graph when it's low? See [Where to call `evaluateConfidence`](#where-to-call-evaluateconfidence).
+Want to read the result in your code, or stop the graph when a run is critical? See [Where to call `evaluateConfidence`](#where-to-call-evaluateconfidence).
 
 > **Note:** forward the node `config` into nested runnables (`model.invoke(msgs, config)`) so child runs are reported to the Trellar agent — the same rule as for any LangChain callback.
 
@@ -176,25 +176,25 @@ Call `evaluateConfidence()` while the run is still in progress. Once the root `i
 
 ## Where to call `evaluateConfidence`
 
-Call it from a graph node, at the point in the run you want scored, while the run is still in progress. The payload is the events captured **so far** — later nodes are not included.
+Call it from a graph node, at the point in the run you want evaluated, while the run is still in progress. The payload is the events captured **so far** — later nodes are not included.
 
-There are two ways to get a score:
+There are two ways to get the evaluation:
 
 ### 1. Gate — validate before the graph continues
 
-Put the call on an edge you do not want the graph to cross until Trellar has scored the run. Use `result.score` / `result.explanation` to decide whether to proceed or stop.
+Put the call on an edge you do not want the graph to cross until Trellar has evaluated the run. Use `result.isCritical` / `result.findings` to decide whether to proceed or stop.
 
 ```ts
 async function confidenceGate(state: State) {
   const result = await evaluateConfidence();
-  if (result.score < 7) return { halt: true, reason: result.explanation };
+  if (result.isCritical) return { halt: true, reason: result.explanation, findings: result.findings };
   return { halt: false };
 }
 ```
 
-### 2. Observe — record a score, do not restrict the graph
+### 2. Observe — record the evaluation, do not restrict the graph
 
-If you only want the run scored and recorded, you don't need a node or a manual call. Set an `ObservabilityMode` when you create the Trellar agent, and Trellar evaluates the run when it finishes. The graph is never affected.
+If you only want the run evaluated and recorded, you don't need a node or a manual call. Set an `ObservabilityMode` when you create the Trellar agent, and Trellar evaluates the run when it finishes. The graph is never affected.
 
 ```ts
 import { ObservabilityMode } from "trellar";
@@ -204,7 +204,7 @@ const trellarAgent = trellarLangchainAgent("research-agent", ObservabilityMode.A
 await graph.invoke(inputs, { callbacks: [trellarAgent] });
 ```
 
-Use `ObservabilityMode.IF_NOT_EVALUATED` to combine both ways: gate nodes score the run where you need them, and any run that no node scored is still evaluated when it finishes. See [`ObservabilityMode`](#observabilitymode) for the full list of values.
+Use `ObservabilityMode.IF_NOT_EVALUATED` to combine both ways: gate nodes evaluate the run where you need them, and any run that no node evaluated is still evaluated when it finishes. See [`ObservabilityMode`](#observabilitymode) for the full list of values.
 
 ---
 
@@ -316,7 +316,7 @@ evaluateConfidence(options?: { apiKey?: string; timeout?: number; tags?: Tags })
 **Rejects with:**
 - `Error` — if no active Trellar agent is found, its trace id cannot be resolved, or the API key is missing
 - `TrellarHTTPError` — on non-2xx HTTP responses (`status`, `statusText`, `url`, `body`)
-- `NetworkHaltedError` — when the backend signals the run should stop (`shouldStopNetwork`)
+- `NetworkHaltedError` — when `shouldStopNetwork` is true (a rule you configured says the run must halt); it carries `status` and `findings`
 
 ### Tags
 
@@ -336,14 +336,32 @@ async function confidenceGate(state) {
 
 ### `AgentLoopResult`
 
-A frozen object with:
+An immutable object with:
 
 | Field | Type | Description |
 |---|---|---|
-| `score` | `number` | Confidence score from 1 (low) to 10 (high) |
-| `explanation` | `string` | Human-readable explanation of the score |
+| `status` | `string` | `"clear"`: nothing found. `"critical"`: Trellar found a security event or a critical planning-against-execution problem. `"pending"`: an observability call, so the evaluation is queued and not ready yet. |
+| `explanation` | `string` | Short, human-readable summary of the run |
+| `findings` | `readonly Finding[]` | The evidence behind a `"critical"` status. Empty when `"clear"` or `"pending"`. |
 | `decisionIdentifier` | `string` | Unique ID for this evaluation, for cross-referencing with the backend |
-| `shouldStopNetwork` | `boolean` | Whether the backend signaled the run should halt (see `NetworkHaltedError`) |
+| `shouldStopNetwork` | `boolean` | A rule you configured says the run must halt (see `NetworkHaltedError`) |
+
+Properties: `isCritical`, `isPending`, `foundSecurityIssue`, `foundPlanningIssue`, and `hasFinding(domain)`.
+
+**Critical does not mean stop.** `status` says what Trellar found; `shouldStopNetwork` says whether one of your rules requires the run to halt. A run can be `"critical"` with `shouldStopNetwork` false when no rule matched, and then `evaluateConfidence()` returns normally.
+
+### `Finding`
+
+One per problem found by one evaluator:
+
+| Field | Type | Description |
+|---|---|---|
+| `domain` | `string` | Which evaluator found it, e.g. `"security"` or `"planning"`. More domains can be added over time, so treat it as an open string. |
+| `nodeName` | `string \| null` | The agent or tool it is about. `null` when it concerns the run as a whole. |
+| `vectors` | `readonly string[]` | What was found, e.g. `["DATA_LEAK"]` or `["PLAN_DEVIATION"]` |
+| `explanation` | `string` | Why, in the evaluator's words |
+
+`NetworkHaltedError` carries `explanation`, `status`, `decisionIdentifier` and `findings`.
 
 ---
 

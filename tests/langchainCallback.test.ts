@@ -477,12 +477,14 @@ describe("events are always JSON-serializable and backend-valid", () => {
 
 describe("auto-evaluate on root chain end", () => {
   const spy = () =>
-    vi.spyOn(agentLoop, "evaluateWithTrellarAgent").mockResolvedValue({
-      explanation: "e",
-      score: 7,
-      decisionIdentifier: "d",
-      shouldStopNetwork: false,
-    });
+    vi.spyOn(agentLoop, "evaluateWithTrellarAgent").mockResolvedValue(
+      new agentLoop.AgentLoopResult({
+        explanation: "e",
+        status: "clear",
+        decisionIdentifier: "d",
+        shouldStopNetwork: false,
+      }),
+    );
 
   async function run(mode: ObservabilityMode, evaluated = false) {
     const evaluate = spy();

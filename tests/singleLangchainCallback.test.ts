@@ -12,7 +12,7 @@ import { assertValidAgentLoopRequest, mockFetch, useCleanEnv } from "./helpers.j
 useCleanEnv();
 afterEach(() => vi.restoreAllMocks());
 
-const OK = { explanation: "e", score: 7, decisionIdentifier: "d", shouldStopNetwork: false };
+const OK = new agentLoop.AgentLoopResult({ explanation: "e", status: "clear", decisionIdentifier: "d", shouldStopNetwork: false });
 const mk = (mode: ObservabilityMode = ObservabilityMode.NONE) => trellarLangchainSingleCall("single", mode);
 
 describe("trellarLangchainSingleCall", () => {
@@ -151,7 +151,7 @@ describe("a real bare llm.invoke() call", () => {
     expect(body.context[0].input).toEqual({ system: "be brief", human: "question" });
     expect(body.context[1].output).toEqual({ response: "the answer" });
     assertValidAgentLoopRequest(body);
-    expect(trellarAgent.trellarEvaluateResult?.score).toBe(8);
+    expect(trellarAgent.trellarEvaluateResult?.status).toBe("clear");
     expect(isTrellarAgentActive(trellarAgent)).toBe(false);
   });
 });

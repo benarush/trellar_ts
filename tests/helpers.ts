@@ -6,7 +6,8 @@ import { activateTrellarAgent, releaseTrellarAgent } from "../src/context.js";
 import { assertValidAgentLoopRequest } from "./backendSchema.js";
 
 export const OK_BODY = {
-  score: 8,
+  status: "clear",
+  findings: [],
   explanation: "looks good",
   decision_identifier: "decision-1",
   should_stop_network: false,

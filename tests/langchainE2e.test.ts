@@ -44,7 +44,7 @@ function buildGraph(options: { delayMs?: number; onGate?: () => Promise<unknown>
   ]).bindTools([buyTool, mcpLikeTool]);
 
   const toolNode = new ToolNode([buyTool, mcpLikeTool]);
-  const Gate = Annotation.Root({ ...MessagesAnnotation.spec, score: Annotation<number | null>() });
+  const Gate = Annotation.Root({ ...MessagesAnnotation.spec, status: Annotation<string | null>() });
 
   return new StateGraph(Gate)
     .addNode("agent", async (state, config) => ({
@@ -53,7 +53,7 @@ function buildGraph(options: { delayMs?: number; onGate?: () => Promise<unknown>
     .addNode("tools", toolNode)
     .addNode("gate", async () => {
       const result = await (options.onGate ?? (() => evaluateConfidence({ apiKey: "k" })))();
-      return { score: (result as { score: number }).score };
+      return { status: (result as { status: string }).status };
     })
     .addEdge(START, "agent")
     .addEdge("agent", "tools")
@@ -68,7 +68,7 @@ describe("LangGraph end to end", () => {
     const trellarAgent = trellarLangchainAgent("e2e-agent");
     const result = await buildGraph().invoke({ messages: [new HumanMessage("buy cars")] }, { callbacks: [trellarAgent] });
 
-    expect(result.score).toBe(8);
+    expect(result.status).toBe("clear");
     expect(calls).toHaveLength(1);
     const body = calls[0]!.body;
     expect(body.agent_name).toBe("e2e-agent");
@@ -143,9 +143,9 @@ describe("LangGraph end to end", () => {
   it("auto-evaluate failures never break invoke()", async () => {
     mockFetch({ detail: "down" }, 500, "Server Error");
     const trellarAgent = trellarLangchainAgent("auto3", ObservabilityMode.ALWAYS);
-    const graph = buildGraph({ onGate: async () => ({ score: 1 }) });
+    const graph = buildGraph({ onGate: async () => ({ status: "critical" }) });
     const result = await graph.invoke({ messages: [new HumanMessage("x")] }, { callbacks: [trellarAgent] });
-    expect(result.score).toBe(1);
+    expect(result.status).toBe("critical");
   });
 });
 

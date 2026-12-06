@@ -2,13 +2,94 @@ import { type TrellarAgentState, resolveActiveTrellarAgent } from "./context.js"
 import * as settings from "./settings.js";
 import { checkTags, type Tags } from "./tags.js";
 
-/** Result of one ``evaluateConfidence()`` call. */
-export interface AgentLoopResult {
+/**
+ * One thing Trellar found wrong in the run, reported by one evaluator.
+ *
+ * ``domain`` ("security", "planning", ...) and ``vectors`` (e.g. "DATA_LEAK") are plain
+ * strings on purpose: a newer backend can add domains or vectors without breaking this SDK.
+ */
+export interface Finding {
+  readonly domain: string;
+  /** The agent or tool it is about; ``null`` when it concerns the run as a whole. */
+  readonly nodeName: string | null;
+  readonly vectors: readonly string[];
   readonly explanation: string;
-  /** Confidence score from 1 (low) to 10 (high). */
-  readonly score: number;
+}
+
+export interface AgentLoopResultInit {
+  explanation: string;
+  status: string;
+  decisionIdentifier: string;
+  shouldStopNetwork: boolean;
+  findings?: readonly Finding[];
+}
+
+/** Result of one ``evaluateConfidence()`` call. Immutable. */
+export class AgentLoopResult {
+  /** Short summary of the run. */
+  readonly explanation: string;
+  /**
+   * ``"clear"`` (nothing found), ``"critical"`` (a security event or a critical
+   * planning-against-execution problem) or ``"pending"`` (an observability call:
+   * the evaluation is queued, not ready yet).
+   */
+  readonly status: string;
   readonly decisionIdentifier: string;
+  /**
+   * A rule you configured says the run must halt (see ``NetworkHaltedError``).
+   * Independent of ``status``: a run can be critical without a halt.
+   */
   readonly shouldStopNetwork: boolean;
+  /** The evidence behind a ``"critical"`` status; empty otherwise. */
+  readonly findings: readonly Finding[];
+
+  constructor(init: AgentLoopResultInit) {
+    this.explanation = init.explanation;
+    this.status = init.status;
+    this.decisionIdentifier = init.decisionIdentifier;
+    this.shouldStopNetwork = init.shouldStopNetwork;
+    this.findings = Object.freeze([...(init.findings ?? [])]);
+    Object.freeze(this);
+  }
+
+  get isCritical(): boolean {
+    return this.status === "critical";
+  }
+
+  get isPending(): boolean {
+    return this.status === "pending";
+  }
+
+  hasFinding(domain: string): boolean {
+    return this.findings.some((finding) => finding.domain === domain);
+  }
+
+  get foundSecurityIssue(): boolean {
+    return this.hasFinding("security");
+  }
+
+  get foundPlanningIssue(): boolean {
+    return this.hasFinding("planning");
+  }
+}
+
+interface RawFinding {
+  domain: string;
+  node_name?: string | null;
+  vectors?: string[];
+  explanation?: string;
+}
+
+/** Build ``Finding`` objects from the response; unknown keys are ignored. */
+function parseFindings(rawFindings: RawFinding[] | undefined): Finding[] {
+  return (rawFindings ?? []).map((raw) =>
+    Object.freeze({
+      domain: raw.domain,
+      nodeName: raw.node_name ?? null,
+      vectors: Object.freeze([...(raw.vectors ?? [])]),
+      explanation: raw.explanation ?? "",
+    }),
+  );
 }
 
 /**
@@ -41,15 +122,17 @@ export function parseObservabilityMode(value: unknown): ObservabilityMode {
 /** Raised when the Trellar backend signals the agent network must stop. */
 export class NetworkHaltedError extends Error {
   readonly explanation: string;
-  readonly score: number;
+  readonly status: string;
   readonly decisionIdentifier: string;
+  readonly findings: readonly Finding[];
 
-  constructor(explanation: string, score: number, decisionIdentifier: string) {
+  constructor(explanation: string, status: string, decisionIdentifier: string, findings: readonly Finding[] = []) {
     super(`Trellar halted the agent network (decision_identifier=${decisionIdentifier}): ${explanation}`);
     this.name = "NetworkHaltedError";
     this.explanation = explanation;
-    this.score = score;
+    this.status = status;
     this.decisionIdentifier = decisionIdentifier;
+    this.findings = findings;
   }
 }
 
@@ -157,27 +240,29 @@ export async function evaluateWithTrellarAgent(
 
   const data = (await response.json()) as {
     explanation: string;
-    score: number;
+    status: string;
     decision_identifier: string;
     should_stop_network: boolean;
+    findings?: RawFinding[];
   };
-  const result: AgentLoopResult = Object.freeze({
+  const result = new AgentLoopResult({
     explanation: data.explanation,
-    score: data.score,
+    status: data.status,
     decisionIdentifier: data.decision_identifier,
     shouldStopNetwork: data.should_stop_network,
+    findings: parseFindings(data.findings),
   });
   trellarAgent._evaluated = true;
 
   if (result.shouldStopNetwork && !_observabilityCall) {
-    throw new NetworkHaltedError(result.explanation, result.score, result.decisionIdentifier);
+    throw new NetworkHaltedError(result.explanation, result.status, result.decisionIdentifier, result.findings);
   }
 
   return result;
 }
 
 /**
- * Call the Trellar backend to get a confidence score.
+ * Call the Trellar backend to evaluate the run so far.
  *
  * ``context``, ``trace_id``, and ``agent_name`` are all resolved automatically
  * from the active Trellar agent (``trellarLangchainAgent`` / ``trellarStrandsAgent`` ...) -- no

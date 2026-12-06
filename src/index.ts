@@ -3,7 +3,8 @@ export {
   NetworkHaltedError,
   ObservabilityMode,
   TrellarHTTPError,
-  type AgentLoopResult,
+  AgentLoopResult,
+  type Finding,
   type EvaluateConfidenceOptions,
 } from "./agentLoop.js";
 export type { Tags } from "./tags.js";

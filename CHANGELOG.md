@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Changed (breaking)
+- `AgentLoopResult.score` (1-10) is removed. `AgentLoopResult` is now a class with `status`
+  (`"clear"`, `"critical"` or `"pending"`) and `findings`, a list of the new `Finding`
+  (`domain`, `nodeName`, `vectors`, `explanation`). Convenience properties: `isCritical`,
+  `isPending`, `foundSecurityIssue`, `foundPlanningIssue` and `hasFinding(domain)`.
+  `explanation` is now a short run summary, and `shouldStopNetwork` is unchanged
+  (critical does not mean stop).
+- `NetworkHaltedError` carries `status` and `findings` instead of `score`.
+- Needs a backend that answers with `status` (older backends send `score`).
+
 ## [0.8.2] - 2026-11-09
 
 ### Added

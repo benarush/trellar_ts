@@ -148,10 +148,13 @@ describe("evaluateConfidence result", () => {
     const result = await evaluateConfidence();
     expect(result).toEqual({
       explanation: "looks good",
-      score: 8,
+      status: "clear",
       decisionIdentifier: "decision-1",
       shouldStopNetwork: false,
+      findings: [],
     });
+    expect(result.isCritical).toBe(false);
+    expect(result.isPending).toBe(false);
     expect(Object.isFrozen(result)).toBe(true);
     expect(h._evaluated).toBe(true);
     deactivate(h);
@@ -168,13 +171,64 @@ describe("evaluateConfidence result", () => {
   });
 
   it("raises NetworkHaltedError when the backend says stop", async () => {
-    mockFetch({ ...OK_BODY, should_stop_network: true, score: 2 });
+    mockFetch({
+      ...OK_BODY,
+      should_stop_network: true,
+      status: "critical",
+      findings: [{ domain: "security", node_name: "buyer", vectors: ["DATA_LEAK"], explanation: "leaked" }],
+    });
     const h = makeActiveHandler();
     const error = await evaluateConfidence().catch((e) => e);
     expect(error).toBeInstanceOf(NetworkHaltedError);
-    expect(error.score).toBe(2);
+    expect(error.status).toBe("critical");
+    expect(error.findings).toEqual([
+      { domain: "security", nodeName: "buyer", vectors: ["DATA_LEAK"], explanation: "leaked" },
+    ]);
     expect(error.decisionIdentifier).toBe("decision-1");
     expect(error.message).toContain("decision_identifier=decision-1");
+    deactivate(h);
+  });
+
+  it("parses findings and exposes the convenience properties", async () => {
+    mockFetch({
+      ...OK_BODY,
+      status: "critical",
+      findings: [
+        { domain: "security", node_name: "buyer", vectors: ["DATA_LEAK"], explanation: "leaked", extra: 1 },
+        { domain: "planning", node_name: null, vectors: ["PLAN_DEVIATION"], explanation: "off plan" },
+      ],
+    });
+    const h = makeActiveHandler();
+    const result = await evaluateConfidence();
+    expect(result.isCritical).toBe(true);
+    expect(result.shouldStopNetwork).toBe(false);
+    expect(result.findings).toEqual([
+      { domain: "security", nodeName: "buyer", vectors: ["DATA_LEAK"], explanation: "leaked" },
+      { domain: "planning", nodeName: null, vectors: ["PLAN_DEVIATION"], explanation: "off plan" },
+    ]);
+    expect(result.foundSecurityIssue).toBe(true);
+    expect(result.foundPlanningIssue).toBe(true);
+    expect(result.hasFinding("compliance")).toBe(false);
+    deactivate(h);
+  });
+
+  it("treats a missing findings key as no findings", async () => {
+    const { findings: _findings, ...withoutFindings } = OK_BODY;
+    mockFetch(withoutFindings);
+    const h = makeActiveHandler();
+    const result = await evaluateConfidence();
+    expect(result.findings).toEqual([]);
+    expect(result.foundSecurityIssue).toBe(false);
+    deactivate(h);
+  });
+
+  it("reports a pending status for observability answers", async () => {
+    mockFetch({ ...OK_BODY, status: "pending" });
+    const h = makeActiveHandler();
+    const { evaluateWithTrellarAgent } = await import("../src/agentLoop.js");
+    const result = await evaluateWithTrellarAgent(h, { _observabilityCall: true });
+    expect(result.isPending).toBe(true);
+    expect(result.isCritical).toBe(false);
     deactivate(h);
   });
 
