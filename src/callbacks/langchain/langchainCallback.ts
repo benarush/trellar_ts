@@ -9,6 +9,7 @@ import {
   releaseTrellarAgent,
 } from "../../context.js";
 import { logger } from "../../logger.js";
+import { readSubAgent } from "../../subAgent.js";
 import { checkTags, type Tags } from "../../tags.js";
 import { buildContext, compactJson, elapsedSince, hashTools, markStart, popElapsed, pyJsonDumps } from "../common.js";
 import {
@@ -300,6 +301,9 @@ export class LangchainAgentCallback extends BaseCallbackHandler implements Trell
     runId: string,
     parentRunId?: string,
     extraParams?: Obj,
+    _tags?: string[],
+    metadata?: Obj,
+    _runName?: string,
   ): void {
     const model = extractModelName(llm, extraParams?.["invocation_params"]);
     this._register(runId, model, "llm");
@@ -308,6 +312,7 @@ export class LangchainAgentCallback extends BaseCallbackHandler implements Trell
       model: model ?? null,
       thinking_config: extractThinkingConfig(llm, extraParams?.["invocation_params"]),
       input: { system: null, human: prompts.join("\n") },
+      sub_agent_name: readSubAgent(metadata),
     });
   }
 
@@ -317,6 +322,9 @@ export class LangchainAgentCallback extends BaseCallbackHandler implements Trell
     runId: string,
     parentRunId?: string,
     extraParams?: Obj,
+    _tags?: string[],
+    metadata?: Obj,
+    _runName?: string,
   ): void {
     const invocationParams = extraParams?.["invocation_params"];
     const model = extractModelName(llm, invocationParams);
@@ -341,6 +349,7 @@ export class LangchainAgentCallback extends BaseCallbackHandler implements Trell
       thinking_config: extractThinkingConfig(llm, invocationParams),
       input: llmInput,
       tools_hash: toolsHash,
+      sub_agent_name: readSubAgent(metadata),
     });
   }
 

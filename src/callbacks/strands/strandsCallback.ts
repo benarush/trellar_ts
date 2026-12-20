@@ -467,6 +467,7 @@ export class StrandsAgentCallback implements Plugin, MultiAgentPlugin, TrellarAg
       thinking_config: thinkingConfig(agent),
       input: { system: systemPromptText(agent), human: llmHumanInput(agent["messages"]) },
       tools_hash: toolsHash,
+      sub_agent_name: agent["name"] ?? null,
     });
   }
 

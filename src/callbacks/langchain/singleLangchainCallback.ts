@@ -48,9 +48,12 @@ export class LangchainSingleCallCallback extends LangchainAgentCallback {
     runId: string,
     parentRunId?: string,
     extraParams?: Obj,
+    tags?: string[],
+    metadata?: Obj,
+    runName?: string,
   ): void {
     if (parentRunId === undefined || parentRunId === null) this._resetForNewRun(runId);
-    super.handleLLMStart(llm, prompts, runId, parentRunId, extraParams);
+    super.handleLLMStart(llm, prompts, runId, parentRunId, extraParams, tags, metadata, runName);
   }
 
   override handleChatModelStart(
@@ -59,9 +62,12 @@ export class LangchainSingleCallCallback extends LangchainAgentCallback {
     runId: string,
     parentRunId?: string,
     extraParams?: Obj,
+    tags?: string[],
+    metadata?: Obj,
+    runName?: string,
   ): void {
     if (parentRunId === undefined || parentRunId === null) this._resetForNewRun(runId);
-    super.handleChatModelStart(llm, messages, runId, parentRunId, extraParams);
+    super.handleChatModelStart(llm, messages, runId, parentRunId, extraParams, tags, metadata, runName);
   }
 
   override async handleLLMEnd(response: Obj, runId: string, parentRunId?: string): Promise<void> {

@@ -49,7 +49,7 @@ The package ships ESM and CommonJS builds with type declarations.
 Mirrors the Python layout (each framework's Trellar agent lives next to it):
 
 ```ts
-import { evaluateConfidence, ObservabilityMode, runWithTrellarAgent } from "trellar";
+import { evaluateConfidence, ObservabilityMode, runWithTrellarAgent, subAgent } from "trellar";
 import { trellarLangchainAgent, trellarLangchainSingleCall } from "trellar/langchain";
 import { trellarStrandsAgent, trellarStrandsSingleCall } from "trellar/strands";
 ```
@@ -333,6 +333,28 @@ async function confidenceGate(state) {
 - `Tags` is `Record<string, string | number | boolean>`; the same `tags` argument is accepted by all four `trellar*` factories.
 - Every value is converted with `String()` before it is sent (`true` becomes `"true"`), so `5` and `"5"` are the same tag. Keep values flat.
 - At most 20 tags per call; keys are 1-64 characters from `A-Z a-z 0-9 _ . -`; values are 1-200 characters. A request that breaks these limits is rejected by the backend.
+
+### `subAgent`
+
+Give an LLM call a stable sub-agent name, so Trellar identifies the sub-agent by name instead of inferring it from its system prompt (useful when system prompts are built dynamically). LangChain / LangGraph only; Strands already uses `new Agent({ name })`.
+
+```ts
+import { subAgent } from "trellar";
+
+await graph.invoke(state, { callbacks: [trellarAgent] }); // unchanged
+
+async function plan(state) {
+  // The graph's callbacks are inherited automatically; only the label is added.
+  await llm.invoke(messages, subAgent("planner"));
+}
+
+// or bind the name once
+const plannerLlm = llm.withConfig(subAgent("planner"));
+```
+
+- `subAgent(name)` returns `{ metadata: { trellar_sub_agent: name } }`. LangChain passes it to the callback only; it is never sent to the model provider.
+- Use a static name: 1-64 characters from `A-Z a-z 0-9 _ . -`. Anything else throws, so do not build names from per-request data (use `tags` for that).
+- The name is sent as `sub_agent_name` on the LLM start events; calls without a name send `null`.
 
 ### `AgentLoopResult`
 

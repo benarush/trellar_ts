@@ -7,6 +7,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.9.1] - 2026-12-20
+
+### Added
+- `subAgent(name)`: label an LLM call with a stable sub-agent name, e.g.
+  `await llm.invoke(messages, subAgent("planner"))` or `llm.withConfig(subAgent("planner"))`.
+  The name travels in the LangChain config metadata (never sent to the provider) and is
+  recorded as `sub_agent_name` on `on_chat_model_start` / `on_llm_start` events (`null`
+  when unlabeled). Strands records `agent.name` as `sub_agent_name` on
+  `on_chat_model_start`. The field is additive and optional; the backend can use it for
+  exact-name lookup instead of SimHash. Same behavior as `trellar.sub_agent` in the Python
+  library 0.9.1.
+
+## [0.9.0] - 2026-12-06
+
 ### Changed (breaking)
 - `AgentLoopResult.score` (1-10) is removed. `AgentLoopResult` is now a class with `status`
   (`"clear"`, `"critical"` or `"pending"`) and `findings`, a list of the new `Finding`
