@@ -134,6 +134,13 @@ describe("single agent", () => {
     expect(start.tools_hash).toBeNull();
   });
 
+  it("records the agent name as sub_agent_name on model start", async () => {
+    const trellarAgent = trellarStrandsAgent("t");
+    await makeAgent(trellarAgent, [text("hi")], { name: "planner" }).invoke("hello");
+    expect(eventsOf(trellarAgent, "on_chat_model_start")[0].sub_agent_name).toBe("planner");
+    assertBackendAccepts(trellarAgent);
+  });
+
   it("folds multi-turn history into the human input", async () => {
     const trellarAgent = trellarStrandsAgent("t");
     const agent = makeAgent(trellarAgent, [text("Hello! How can I help?"), text("KAN-5 details")], {

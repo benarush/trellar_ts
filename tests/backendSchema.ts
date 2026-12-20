@@ -33,6 +33,7 @@ const onChatModelStart = z.object({
   model: z.string(),
   tools_hash: z.string().nullable().optional(),
   thinking_config: z.record(z.string(), z.any()).nullable().optional(),
+  sub_agent_name: z.string().nullable().optional(),
 });
 const onLlmStart = z.object({
   ...base,
@@ -40,6 +41,7 @@ const onLlmStart = z.object({
   input: llmInput,
   model: z.string().nullable().optional(),
   thinking_config: z.record(z.string(), z.any()).nullable().optional(),
+  sub_agent_name: z.string().nullable().optional(),
 });
 const onLlmEnd = z.object({
   ...base,
